@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChartBar, ListBullets, Path, Planet } from "@phosphor-icons/react";
+import { ChartBar, ListBullets, Path, Planet, Sparkle } from "@phosphor-icons/react";
 import { SessionProvider, useSession } from "./app/session";
 import { ControlBar } from "./components/ControlBar";
 import { Notice } from "./components/ui";
@@ -7,13 +7,15 @@ import { ConstellationView } from "./features/constellation/ConstellationView";
 import { PacketLogsView } from "./features/packet-logs/PacketLogsView";
 import { RoutingView } from "./features/routing/RoutingView";
 import { ComparisonView } from "./features/comparison/ComparisonView";
+import { NoveltyView } from "./features/novelty/NoveltyView";
 
-type TabKey = "logs" | "routing" | "comparison";
+type TabKey = "logs" | "routing" | "comparison" | "novelty";
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Path }> = [
   { key: "logs", label: "Packet Logs", icon: ListBullets },
   { key: "routing", label: "Routing", icon: Path },
   { key: "comparison", label: "Comparison", icon: ChartBar },
+  { key: "novelty", label: "Novelty", icon: Sparkle },
 ];
 
 function Workbench() {
@@ -76,7 +78,15 @@ function Workbench() {
             })}
           </div>
           <div className="tab-panel" role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
-            {tab === "logs" ? <PacketLogsView /> : tab === "routing" ? <RoutingView /> : <ComparisonView />}
+            {tab === "logs" ? (
+              <PacketLogsView />
+            ) : tab === "routing" ? (
+              <RoutingView />
+            ) : tab === "comparison" ? (
+              <ComparisonView />
+            ) : (
+              <NoveltyView />
+            )}
           </div>
         </aside>
       </main>

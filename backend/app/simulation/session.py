@@ -26,6 +26,12 @@ from app.simulation.flow_engine import (
     new_run_id,
     run_counterfactual,
 )
+from app.simulation.novelty_engine import (
+    VALID_ATTACK_MODES,
+    build_packet_headers_snapshot,
+    run_erasure_comparison,
+    run_zero_trust_comparison,
+)
 from app.simulation.scenario_generator import FlowScenario, generate_scenario
 
 logger = logging.getLogger("swarmnet.session")
@@ -42,6 +48,10 @@ class SimulationSession:
         self._version = 0
         self._cf_key: Optional[str] = None
         self._cf_engine: Optional[FlowEngine] = None
+        self.novelty_secondary_fade: float = 0.45
+        self.novelty_attack_mode: str = "grey_hole_tamper"
+        self._novelty_key: Optional[str] = None
+        self._novelty_cache: Optional[Dict[str, Any]] = None
         self.started_wall: Optional[float] = None
         self._published_seq = 0
         self.engine = self._new_idle_engine(None)
@@ -73,6 +83,8 @@ class SimulationSession:
         self.started_wall = time.time()
         self._cf_key = None
         self._cf_engine = None
+        self._novelty_key = None
+        self._novelty_cache = None
         logger.info("Run %s started: scenario %s seed %s", run_id, self.scenario.scenario_id, self.scenario.seed)
         self._publish_snapshot("play")
         self._start_runner()
@@ -90,6 +102,8 @@ class SimulationSession:
         self.engine.sever(satellite_id)
         logger.info("Run %s sever: %s", self.engine.run_id, satellite_id)
         self._cf_key = None
+        self._novelty_key = None
+        self._novelty_cache = None
         self._publish_frame(self._drain_new_events())
         return {"satellite_id": satellite_id, "link_id": self.engine.target_link}
 
@@ -101,6 +115,8 @@ class SimulationSession:
         self.started_wall = None
         self._cf_key = None
         self._cf_engine = None
+        self._novelty_key = None
+        self._novelty_cache = None
         self._publish_snapshot("reset")
         return self.run_ref()
 
@@ -154,6 +170,56 @@ class SimulationSession:
             "phase": self.engine.phase.value,
         }
 
+    async def configure_novelty(
+        self,
+        *,
+        secondary_fade: Optional[float] = None,
+        attack_mode: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if secondary_fade is not None:
+            self.novelty_secondary_fade = round(max(0.0, min(0.85, float(secondary_fade))), 2)
+        if attack_mode is not None and attack_mode in VALID_ATTACK_MODES:
+            self.novelty_attack_mode = attack_mode
+        self._novelty_key = None
+        self._novelty_cache = None
+        self._publish_frame([])
+        return self._novelty()
+
+    def _novelty(self) -> Dict[str, Any]:
+        engine = self.engine
+        headers = build_packet_headers_snapshot(engine)
+        config = {
+            "secondary_fade": self.novelty_secondary_fade,
+            "attack_mode": self.novelty_attack_mode,
+        }
+        if not engine.anomaly:
+            return {"config": config, "erasure": None, "zero_trust": None, "headers": headers}
+
+        quota = engine.affected_quota
+        key = json.dumps([self.scenario.seed, engine.actions, quota, self.novelty_secondary_fade, self.novelty_attack_mode])
+        if key != self._novelty_key or self._novelty_cache is None:
+            erasure = run_erasure_comparison(
+                self.scenario,
+                engine.actions,
+                quota,
+                secondary_fade=self.novelty_secondary_fade,
+            )
+            zero_trust = run_zero_trust_comparison(
+                self.scenario,
+                engine.actions,
+                quota,
+                attack_mode=self.novelty_attack_mode,
+            )
+            self._novelty_cache = {"erasure": erasure, "zero_trust": zero_trust}
+            self._novelty_key = key
+
+        return {
+            "config": config,
+            "erasure": self._novelty_cache["erasure"],
+            "zero_trust": self._novelty_cache["zero_trust"],
+            "headers": headers,
+        }
+
     def _comparison(self) -> Optional[Dict[str, Any]]:
         engine = self.engine
         if not engine.anomaly:
@@ -198,6 +264,7 @@ class SimulationSession:
                 "decisions": [d.model_dump() for d in engine.decisions],
             },
             "comparison": self._comparison(),
+            "novelty": self._novelty(),
             "metrics": engine.metrics(),
         }
 

@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.registry import AgentRegistry
 from app.simulation.flow_engine import SimulationActionError
+from app.simulation.novelty_engine import run_novelty_benchmark
 
 router = APIRouter()
 agent_registry = AgentRegistry()
@@ -38,6 +39,11 @@ class PlayRequest(BaseModel):
 
 class SeverRequest(BaseModel):
     satellite_id: str = Field(min_length=1, max_length=32)
+
+
+class NoveltyConfigRequest(BaseModel):
+    secondary_fade: Optional[float] = Field(default=None, ge=0.0, le=0.85)
+    attack_mode: Optional[str] = Field(default=None)
 
 
 class AgentRegisterRequest(BaseModel):
@@ -112,6 +118,76 @@ async def export(request: Request):
         content=json.dumps(session.export(), indent=2),
         media_type="application/json",
         headers={"Content-Disposition": f"attachment; filename={run_id}_export.json"},
+    )
+
+
+@router.post("/api/session/novelty/config")
+async def configure_novelty(request: Request, req: NoveltyConfigRequest):
+    return await _session(request).configure_novelty(
+        secondary_fade=req.secondary_fade,
+        attack_mode=req.attack_mode,
+    )
+
+
+@router.get("/api/session/novelty/benchmark")
+async def novelty_benchmark(
+    request: Request,
+    base_seed: int = 0,
+    count: int = 20,
+    secondary_fade: Optional[float] = None,
+    attack_mode: Optional[str] = None,
+    format: str = "json",
+):
+    import csv
+    import io
+    import json
+
+    session = _session(request)
+    bounded_count = max(1, min(100, count))
+    fade = session.novelty_secondary_fade if secondary_fade is None else max(0.0, min(0.85, secondary_fade))
+    mode = session.novelty_attack_mode if attack_mode is None else attack_mode
+    result = run_novelty_benchmark(
+        base_seed=max(0, base_seed),
+        count=bounded_count,
+        secondary_fade=fade,
+        attack_mode=mode,
+    )
+    if format.lower() == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "seed",
+            "scenario_id",
+            "ec_then_dr",
+            "ec_now_dr",
+            "ec_bundles_saved",
+            "ec_tail_cut_ms",
+            "zt_then_dr",
+            "zt_now_dr",
+            "zt_rescued",
+            "zt_tampered_blocked",
+        ])
+        for row in result["per_seed"]:
+            writer.writerow([
+                row["seed"],
+                row["scenario_id"],
+                row["ec_then_dr"],
+                row["ec_now_dr"],
+                row["ec_bundles_saved"],
+                row["ec_tail_cut_ms"],
+                row["zt_then_dr"],
+                row["zt_now_dr"],
+                row["zt_rescued"],
+                row["zt_tampered_blocked"],
+            ])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=swarmnet_novelty_benchmark_{bounded_count}seeds.csv"},
+        )
+    return Response(
+        content=json.dumps(result, indent=2),
+        media_type="application/json",
     )
 
 

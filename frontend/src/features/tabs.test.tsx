@@ -5,6 +5,7 @@ import { SessionTestProvider } from "../app/session";
 import { PacketLogsView } from "./packet-logs/PacketLogsView";
 import { RoutingView } from "./routing/RoutingView";
 import { ComparisonView } from "./comparison/ComparisonView";
+import { NoveltyView } from "./novelty/NoveltyView";
 import { idleState, sessionApi } from "../test/fixtures";
 
 function withSession(node: React.ReactNode, overrides = {}) {
@@ -64,5 +65,21 @@ describe("Comparison", () => {
   it("waits for an anomaly before comparing", () => {
     withSession(<ComparisonView />, { state: idleState(), events: [] });
     expect(screen.getByText(/no run yet/i)).toBeInTheDocument();
+  });
+});
+
+describe("Novelty", () => {
+  it("renders Option 2 erasure swarm, Option 3 zero-trust, and 5-layer headers", async () => {
+    withSession(<NoveltyView />);
+    expect(screen.getByText("Bundles Saved")).toBeInTheDocument();
+    expect(screen.getByText("+2")).toBeInTheDocument();
+    expect(screen.getByText("4/5 Decoded")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Zero-Trust/i }));
+    expect(screen.getByText("Packets Rescued")).toBeInTheDocument();
+    expect(screen.getByText("QUARANTINED")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /5-Layer Headers/i }));
+    expect(screen.getByText(/L4\.5 · DTN Bundle & Custody Overlay/i)).toBeInTheDocument();
   });
 });

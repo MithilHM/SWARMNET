@@ -181,6 +181,168 @@ export interface Controls {
   reset: boolean;
 }
 
+export type AttackMode = "grey_hole_tamper" | "black_hole" | "rf_jamming";
+
+export interface ShardEvent {
+  shard_id: string;
+  shard_index: number;
+  relay_id: string;
+  path: string[];
+  shard_bytes: number;
+  status: "arrived" | "lost";
+  arrival_ms: number | null;
+  used_for_decode: boolean;
+}
+
+export interface BundleTrace {
+  packet_id: string;
+  payload_bytes: number;
+  custody_recovered: boolean;
+  then_delivered: boolean;
+  then_latency_ms: number | null;
+  now_decoded: boolean;
+  now_latency_ms: number | null;
+  shards_arrived: number;
+  k_threshold: number;
+  n_total: number;
+  shards: ShardEvent[];
+}
+
+export interface ErasureComparison {
+  affected_satellite: string;
+  primary_relay: string;
+  secondary_relay: string;
+  k_threshold: number;
+  n_total: number;
+  secondary_fade: number;
+  primary_faded_reliability: number;
+  secondary_reliability: number;
+  then_single_relay: {
+    total: number;
+    delivered: number;
+    dropped: number;
+    delivery_ratio: number;
+    mean_latency_ms: number | null;
+    p95_latency_ms: number | null;
+    retransmissions: number;
+    mean_hops: number | null;
+  };
+  now_erasure_coded: {
+    total: number;
+    delivered: number;
+    dropped: number;
+    delivery_ratio: number;
+    mean_latency_ms: number | null;
+    p95_latency_ms: number | null;
+    shards_sent: number;
+    shards_delivered: number;
+    mean_hops: number | null;
+  };
+  delta: {
+    bundles_saved: number;
+    delivery_gain: number;
+    tail_latency_cut_ms: number;
+  };
+  sample_bundles: BundleTrace[];
+}
+
+export interface SatTrustRow {
+  satellite_id: string;
+  trust_score: number;
+  status: "quarantined" | "suspect" | "source_dtn" | "trusted_relay" | "trusted";
+  hmac_verified: boolean;
+}
+
+export interface TrustTimelinePoint {
+  event: string;
+  t_ms: number;
+  rogue_trust: number;
+  backup_trust: number | null;
+}
+
+export interface ZeroTrustComparison {
+  affected_satellite: string;
+  rogue_satellite_id: string;
+  backup_relay_id: string | null;
+  attack_mode: AttackMode;
+  quarantine_threshold: number;
+  quarantined: boolean;
+  time_to_quarantine_ms: number | null;
+  then_blind_custody: {
+    total: number;
+    clean_delivered: number;
+    dropped_by_attack: number;
+    corrupted_accepted: number;
+    delivery_ratio: number;
+    mean_latency_ms: number | null;
+  };
+  now_zero_trust: {
+    total: number;
+    clean_delivered: number;
+    dropped: number;
+    tampered_blocked: number;
+    rerouted_via_honest: number;
+    delivery_ratio: number;
+    mean_latency_ms: number | null;
+  };
+  delta: {
+    packets_rescued: number;
+    delivery_gain: number;
+    tampered_blocked: number;
+  };
+  trust_matrix: SatTrustRow[];
+  trust_timeline: TrustTimelinePoint[];
+  audit_sample: Array<{
+    packet_id: string;
+    hmac_prefix: string;
+    outcome: string;
+    rogue_trust: number;
+    message: string;
+  }>;
+}
+
+export interface HeaderLayerSpec {
+  layer: string;
+  standard_header: string;
+  swarmnet_header: string;
+  novel_aspect: string;
+  modified: boolean;
+}
+
+export interface PacketHeadersSnapshot {
+  sample_packet_id: string;
+  live: boolean;
+  layers: HeaderLayerSpec[];
+}
+
+export interface NoveltyState {
+  config: { secondary_fade: number; attack_mode: AttackMode };
+  erasure: ErasureComparison | null;
+  zero_trust: ZeroTrustComparison | null;
+  headers: PacketHeadersSnapshot;
+}
+
+export interface NoveltyBenchmark {
+  seeds_evaluated: number;
+  base_seed: number;
+  secondary_fade: number;
+  attack_mode: AttackMode;
+  erasure_summary: {
+    mean_then_dr: number;
+    mean_now_dr: number;
+    mean_then_p95_ms: number | null;
+    mean_now_p95_ms: number | null;
+    total_bundles_saved: number;
+  };
+  zero_trust_summary: {
+    mean_then_dr: number;
+    mean_now_dr: number;
+    total_packets_rescued: number;
+    total_tampered_blocked: number;
+    mean_time_to_quarantine_ms: number | null;
+  };
+}
+
 export interface DynamicState {
   run_id: string | null;
   seed: number;
@@ -199,6 +361,7 @@ export interface DynamicState {
   failure: { satellite_id: string; link_id: string; cause: string | null; severed: boolean };
   routing: { before: RoutingRow[] | null; current: RoutingRow[] | null; decisions: RouteDecision[] };
   comparison: Comparison | null;
+  novelty?: NoveltyState;
   metrics: NetworkMetrics;
 }
 

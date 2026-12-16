@@ -1,4 +1,4 @@
-import type { RunRef, Snapshot } from "../types";
+import type { AttackMode, NoveltyBenchmark, NoveltyState, RunRef, Snapshot } from "../types";
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -30,6 +30,17 @@ export const ApiClient = {
       body: JSON.stringify({ satellite_id: satelliteId }),
     }),
   reset: () => request<RunRef>("/api/session/reset", { method: "POST" }),
+  configureNovelty: (cfg: { secondary_fade?: number; attack_mode?: AttackMode }) =>
+    request<NoveltyState>("/api/session/novelty/config", {
+      method: "POST",
+      body: JSON.stringify(cfg),
+    }),
+  noveltyBenchmark: (count = 20, secondaryFade = 0.45, attackMode: AttackMode = "grey_hole_tamper") =>
+    request<NoveltyBenchmark>(
+      `/api/session/novelty/benchmark?count=${count}&secondary_fade=${secondaryFade}&attack_mode=${attackMode}`,
+    ),
+  noveltyBenchmarkCsvUrl: (count = 20, secondaryFade = 0.45, attackMode: AttackMode = "grey_hole_tamper") =>
+    `/api/session/novelty/benchmark?count=${count}&secondary_fade=${secondaryFade}&attack_mode=${attackMode}&format=csv`,
   streamUrl: "/api/session/stream",
   exportUrl: "/api/session/export",
 };

@@ -157,3 +157,45 @@ def test_export(client):
     assert res.status_code == 200
     body = res.json()
     assert body["seed"] == 5 and body["scenario"]["seed"] == 5 and body["events"]
+    assert body["novelty"]["erasure"] is not None
+    assert body["novelty"]["zero_trust"] is not None
+    assert len(body["novelty"]["headers"]["layers"]) == 5
+
+
+def test_novelty_config_and_benchmark_endpoints(client):
+    client.post("/api/session/play", json={"seed": 12})
+    wait_for_phase(client, "DETECTED")
+
+    cfg = client.post("/api/session/novelty/config", json={"secondary_fade": 0.6, "attack_mode": "black_hole"})
+    assert cfg.status_code == 200
+    body = cfg.json()
+    assert body["config"]["secondary_fade"] == 0.6
+    assert body["config"]["attack_mode"] == "black_hole"
+    assert body["zero_trust"]["quarantined"] is True
+
+    bench = client.get("/api/session/novelty/benchmark?count=3&secondary_fade=0.5&attack_mode=grey_hole_tamper")
+    assert bench.status_code == 200
+    assert bench.json()["seeds_evaluated"] == 3
+
+    csv_res = client.get("/api/session/novelty/benchmark?count=2&format=csv")
+    assert csv_res.status_code == 200
+    assert "ec_bundles_saved" in csv_res.text
+
+
+def test_novelty_endpoints_and_benchmark(client):
+    client.post("/api/session/play", json={"seed": 12})
+    detected = wait_for_phase(client, "DETECTED")
+    assert detected["novelty"]["erasure"] is not None
+    assert detected["novelty"]["zero_trust"] is not None
+    assert len(detected["novelty"]["headers"]["layers"]) == 5
+
+    cfg = client.post("/api/session/novelty/config", json={"secondary_fade": 0.6, "attack_mode": "black_hole"})
+    assert cfg.status_code == 200
+    body = cfg.json()
+    assert body["config"]["secondary_fade"] == 0.6
+    assert body["zero_trust"]["attack_mode"] == "black_hole"
+
+    bench = client.get("/api/session/novelty/benchmark?count=3")
+    assert bench.status_code == 200 and bench.json()["seeds_evaluated"] == 3
+    csv_res = client.get("/api/session/novelty/benchmark?count=3&format=csv")
+    assert csv_res.status_code == 200 and "ec_bundles_saved" in csv_res.text
