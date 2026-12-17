@@ -99,6 +99,9 @@ class DetectionConfig(BaseModel):
 
 class FlowScenario(BaseModel):
     scenario_id: str
+    preset_id: str = "random"
+    name: str = "Random Constellation"
+    description: str = "Seeded 4-5 satellite constellation with randomized ground link failure."
     seed: int
     time_scale: float = TIME_SCALE
     tick_seconds: float = TICK_SECONDS
@@ -110,6 +113,73 @@ class FlowScenario(BaseModel):
     detection: DetectionConfig = Field(default_factory=DetectionConfig)
     post_solve_bundles: int
     buffer_capacity_bytes: int = 262144
+
+
+class ScenarioPresetSpec(BaseModel):
+    id: str
+    name: str
+    description: str
+    failure_pattern: str
+    satellites: str
+    ground_stations: str
+
+
+SCENARIO_PRESETS: List[ScenarioPresetSpec] = [
+    ScenarioPresetSpec(
+        id="random",
+        name="Random Constellation",
+        description="Randomized 4-5 satellite chain, 1-2 ground stations, and random failure mode.",
+        failure_pattern="mixed",
+        satellites="4-5",
+        ground_stations="1-2",
+    ),
+    ScenarioPresetSpec(
+        id="rain_fade",
+        name="Rain Fade Collapse",
+        description="Subtropical ground station experiences gradual storm attenuation (ramp loss) on SAT-02.",
+        failure_pattern="ramp",
+        satellites="5",
+        ground_stations="1",
+    ),
+    ScenarioPresetSpec(
+        id="orbital_horizon",
+        name="Orbital Horizon Handoff",
+        description="Edge satellite SAT-01 drifts below the horizon mask, forcing a multi-hop DTN relay.",
+        failure_pattern="ramp (drift)",
+        satellites="5",
+        ground_stations="2",
+    ),
+    ScenarioPresetSpec(
+        id="rf_jamming",
+        name="RF Interference Flapping",
+        description="Intermittent downlink band interference causes rapid flapping packet loss on SAT-03.",
+        failure_pattern="flapping",
+        satellites="4",
+        ground_stations="1",
+    ),
+    ScenarioPresetSpec(
+        id="terrain_blackout",
+        name="Terrain LOS Blackout",
+        description="Mountain ridge obstruction triggers sudden burst packet loss on SAT-02.",
+        failure_pattern="burst",
+        satellites="4",
+        ground_stations="2",
+    ),
+    ScenarioPresetSpec(
+        id="buffer_pressure",
+        name="High-Load Mesh Congestion",
+        description="High-cadence telemetry from 5 satellites with tight DTN buffer capacity.",
+        failure_pattern="burst",
+        satellites="5",
+        ground_stations="2",
+    ),
+]
+
+SCENARIO_PRESET_MAP: Dict[str, ScenarioPresetSpec] = {p.id: p for p in SCENARIO_PRESETS}
+
+
+def list_scenario_presets() -> List[Dict[str, Any]]:
+    return [p.model_dump() for p in SCENARIO_PRESETS]
 
 
 def _destination(lat: float, lon: float, bearing_deg: float, distance_deg: float) -> Tuple[float, float]:
@@ -133,16 +203,73 @@ def link_id_for(source: str, target: str) -> str:
     return f"{source}-{target}"
 
 
-def generate_scenario(seed: int) -> FlowScenario:
-    """Build a complete scenario from ``seed``. Pure and deterministic."""
+_PRESET_OVERRIDES: Dict[str, Dict[str, Any]] = {
+    "rain_fade": {
+        "sat_count": 5,
+        "gs_count": 1,
+        "anchor": (1.35, 103.8),
+        "bearing": 55.0,
+        "affected_index": 1,
+        "failure_mode_index": 0,
+        "post_solve_bundles": 3,
+    },
+    "orbital_horizon": {
+        "sat_count": 5,
+        "gs_count": 2,
+        "anchor": (78.2, 15.4),
+        "bearing": 110.0,
+        "affected_index": 0,
+        "failure_mode_index": 1,
+        "post_solve_bundles": 3,
+    },
+    "rf_jamming": {
+        "sat_count": 4,
+        "gs_count": 1,
+        "anchor": (35.4, -116.9),
+        "bearing": 40.0,
+        "affected_index": 2,
+        "failure_mode_index": 3,
+        "post_solve_bundles": 3,
+    },
+    "terrain_blackout": {
+        "sat_count": 4,
+        "gs_count": 2,
+        "anchor": (-33.1, -70.7),
+        "bearing": 15.0,
+        "affected_index": 1,
+        "failure_mode_index": 2,
+        "post_solve_bundles": 2,
+    },
+    "buffer_pressure": {
+        "sat_count": 5,
+        "gs_count": 2,
+        "anchor": (52.2, 4.4),
+        "bearing": 75.0,
+        "affected_index": 2,
+        "failure_mode_index": 4,
+        "traffic_interval_range": (0.015, 0.022),
+        "payload_choices": [4096, 6144, 8192],
+        "buffer_capacity_bytes": 131072,
+        "post_solve_bundles": 4,
+    },
+}
+
+
+def generate_scenario(seed: int, preset_id: str = "random") -> FlowScenario:
+    """Build a complete scenario from ``seed`` and ``preset_id``. Pure and deterministic."""
+    if preset_id not in SCENARIO_PRESET_MAP:
+        raise ValueError(f"Unknown scenario preset: {preset_id!r}")
+
+    preset = SCENARIO_PRESET_MAP[preset_id]
+    override = _PRESET_OVERRIDES.get(preset_id)
     rng = random.Random(seed)
 
-    sat_count = rng.choice([4, 5])
-    gs_count = rng.choice([1, 2])
+    sat_count = override["sat_count"] if override else rng.choice([4, 5])
+    gs_count = override["gs_count"] if override else rng.choice([1, 2])
 
     # Ground track for the satellite chain.
-    anchor_lat, anchor_lon = rng.choice(GROUND_SITES)
-    bearing = rng.uniform(0.0, 360.0)
+    anchor_lat, anchor_lon = override["anchor"] if override else rng.choice(GROUND_SITES)
+    bearing = override["bearing"] if override else rng.uniform(0.0, 360.0)
     spacing = rng.uniform(9.0, 13.0)
     cross_track = rng.uniform(3.0, 7.0) * rng.choice([-1.0, 1.0])
     track_lat, track_lon = _destination(anchor_lat, anchor_lon, bearing + 90.0, cross_track)
@@ -162,6 +289,9 @@ def generate_scenario(seed: int) -> FlowScenario:
         lat, lon = _destination(anchor_lat, anchor_lon, bearing, offset)
         ground_stations.append(GroundStationSpec(id=f"GROUND-{index + 1:02d}", lat=lat, lon=lon))
 
+    interval_lo, interval_hi = override.get("traffic_interval_range", (0.022, 0.04)) if override else (0.022, 0.04)
+    payload_choices = override.get("payload_choices", [1024, 2048, 4096, 6144, 8192]) if override else [1024, 2048, 4096, 6144, 8192]
+
     satellites: List[SatelliteSpec] = []
     for index, offset in enumerate(along):
         lat, lon = _destination(track_lat, track_lon, bearing, offset)
@@ -173,8 +303,8 @@ def generate_scenario(seed: int) -> FlowScenario:
                 lon=lon,
                 alt_km=round(rng.uniform(520.0, 600.0), 1),
                 ground_station_id=ground_stations[nearest].id,
-                traffic_interval_s=round(rng.uniform(0.022, 0.04), 4),
-                payload_sizes=[rng.choice([1024, 2048, 4096, 6144, 8192]) for _ in range(6)],
+                traffic_interval_s=round(rng.uniform(interval_lo, interval_hi), 4),
+                payload_sizes=[rng.choice(payload_choices) for _ in range(6)],
             )
         )
 
@@ -204,8 +334,8 @@ def generate_scenario(seed: int) -> FlowScenario:
             )
         )
 
-    affected = rng.choice(satellites)
-    cause_template, pattern = rng.choice(FAILURE_MODES)
+    affected = satellites[override["affected_index"]] if override else rng.choice(satellites)
+    cause_template, pattern = FAILURE_MODES[override["failure_mode_index"]] if override else rng.choice(FAILURE_MODES)
     cause = cause_template.format(sat=affected.id, gs=affected.ground_station_id)
     is_orbital = "horizon" in cause_template
     failure = FailurePlan(
@@ -228,16 +358,22 @@ def generate_scenario(seed: int) -> FlowScenario:
         "links": [link.model_dump() for link in links],
         "failure": failure.model_dump(),
     }
+    if preset_id != "random":
+        body["preset_id"] = preset_id
     digest = hashlib.sha1(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:8]
 
     return FlowScenario(
         scenario_id=f"SCN-{digest.upper()}",
+        preset_id=preset_id,
+        name=preset.name,
+        description=preset.description,
         seed=seed,
         satellites=satellites,
         ground_stations=ground_stations,
         links=links,
         failure=failure,
-        post_solve_bundles=rng.randint(2, 4),
+        post_solve_bundles=override["post_solve_bundles"] if override else rng.randint(2, 4),
+        buffer_capacity_bytes=override.get("buffer_capacity_bytes", 262144) if override else 262144,
     )
 
 

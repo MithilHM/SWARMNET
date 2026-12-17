@@ -1,8 +1,30 @@
 import type { SessionApi } from "../app/session";
-import type { DynamicState, ScenarioInfo, SimEvent, Snapshot } from "../types";
+import type { DynamicState, ScenarioInfo, ScenarioPreset, SimEvent, Snapshot } from "../types";
+
+export const scenarioPresets: ScenarioPreset[] = [
+  {
+    id: "random",
+    name: "Random Constellation",
+    description: "Randomized 4-5 satellite chain, 1-2 ground stations, and random failure mode.",
+    failure_pattern: "mixed",
+    satellites: "4-5",
+    ground_stations: "1-2",
+  },
+  {
+    id: "rain_fade",
+    name: "Rain Fade Collapse",
+    description: "Subtropical ground station experiences gradual storm attenuation (ramp loss) on SAT-02.",
+    failure_pattern: "ramp",
+    satellites: "5",
+    ground_stations: "1",
+  },
+];
 
 export const scenarioInfo: ScenarioInfo = {
   scenario_id: "SCN-TEST0001",
+  preset_id: "random",
+  name: "Random Constellation",
+  description: "Seeded 4-5 satellite constellation with randomized ground link failure.",
   seed: 42,
   time_scale: 0.05,
   tick_seconds: 0.0025,
@@ -315,7 +337,7 @@ export function idleState(): DynamicState {
 }
 
 export function snapshotOf(state: DynamicState, events: SimEvent[]): Snapshot {
-  return { ...state, scenario: scenarioInfo, events };
+  return { ...state, scenario: scenarioInfo, presets: scenarioPresets, events };
 }
 
 export function sessionApi(overrides: Partial<SessionApi> = {}): SessionApi {
@@ -323,6 +345,7 @@ export function sessionApi(overrides: Partial<SessionApi> = {}): SessionApi {
     connection: "live",
     state: resolvedState(),
     scenario: scenarioInfo,
+    presets: scenarioPresets,
     events: resolvedEvents(),
     receivedAt: 0,
     pending: null,
@@ -331,6 +354,7 @@ export function sessionApi(overrides: Partial<SessionApi> = {}): SessionApi {
     solve: async () => undefined,
     sever: async () => undefined,
     reset: async () => undefined,
+    selectScenario: async () => undefined,
     dismissError: () => undefined,
     ...overrides,
   };

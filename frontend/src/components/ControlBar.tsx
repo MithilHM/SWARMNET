@@ -4,9 +4,9 @@ import { useSession } from "../app/session";
 import { PHASES, PHASE_LABEL, phaseTone } from "../lib/status";
 import { StatusLabel } from "./ui";
 
-/** The only simulation controls: Play, Reset, Solve (on anomaly), Sever Link. */
+/** Simulation controls: Scenario selector, Play, Reset, Solve (on anomaly), Sever Link. */
 export const ControlBar: React.FC = () => {
-  const { state, pending, connection, play, reset, solve, sever } = useSession();
+  const { state, scenario, presets, pending, connection, play, reset, solve, sever, selectScenario } = useSession();
   const satellites = state?.nodes.filter((node) => node.kind === "satellite").map((node) => node.id) ?? [];
   const [severChoice, setSeverTarget] = useState<string>("");
   // A new scenario may not contain the previous choice; fall back to the first satellite.
@@ -17,6 +17,21 @@ export const ControlBar: React.FC = () => {
   const busy = pending !== null;
   const offline = connection === "offline";
   const phaseIndex = PHASES.indexOf(phase);
+  const activePreset = state?.preset_id ?? scenario?.preset_id ?? "random";
+  const scenarioOptions =
+    presets.length > 0
+      ? presets
+      : [
+          {
+            id: activePreset,
+            name: scenario?.name ?? state?.scenario_name ?? "Random Constellation",
+            description: scenario?.description ?? "",
+            failure_pattern: "mixed",
+            satellites: "4-5",
+            ground_stations: "1-2",
+          },
+        ];
+  const currentPresetMeta = scenarioOptions.find((item) => item.id === activePreset);
 
   return (
     <div className="topbar-run">
@@ -43,6 +58,26 @@ export const ControlBar: React.FC = () => {
             </span>
           ) : null}
         </span>
+
+        <div className="scenario-picker">
+          <label className="visually-hidden" htmlFor="scenario-select">
+            Scenario
+          </label>
+          <select
+            id="scenario-select"
+            className="select select-scenario"
+            value={activePreset}
+            onChange={(event) => void selectScenario(event.target.value)}
+            disabled={busy || offline}
+            title={currentPresetMeta?.description || "Select simulation scenario"}
+          >
+            {scenarioOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <button
           type="button"

@@ -343,10 +343,21 @@ export interface NoveltyBenchmark {
   };
 }
 
+export interface ScenarioPreset {
+  id: string;
+  name: string;
+  description: string;
+  failure_pattern: string;
+  satellites: string;
+  ground_stations: string;
+}
+
 export interface DynamicState {
   run_id: string | null;
   seed: number;
   scenario_id: string;
+  preset_id?: string;
+  scenario_name?: string;
   phase: Phase;
   version: number;
   sim_time: number;
@@ -367,6 +378,9 @@ export interface DynamicState {
 
 export interface ScenarioInfo {
   scenario_id: string;
+  preset_id?: string;
+  name?: string;
+  description?: string;
   seed: number;
   time_scale: number;
   tick_seconds: number;
@@ -377,6 +391,7 @@ export interface ScenarioInfo {
 
 export interface Snapshot extends DynamicState {
   scenario: ScenarioInfo;
+  presets?: ScenarioPreset[];
   events: SimEvent[];
 }
 
@@ -389,5 +404,7 @@ export interface RunRef {
   run_id: string | null;
   seed: number;
   scenario_id: string;
+  preset_id?: string;
+  scenario_name?: string;
   phase: Phase;
 }

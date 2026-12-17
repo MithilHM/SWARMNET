@@ -32,7 +32,12 @@ from app.simulation.novelty_engine import (
     run_erasure_comparison,
     run_zero_trust_comparison,
 )
-from app.simulation.scenario_generator import FlowScenario, generate_scenario
+from app.simulation.scenario_generator import (
+    SCENARIO_PRESET_MAP,
+    FlowScenario,
+    generate_scenario,
+    list_scenario_presets,
+)
 
 logger = logging.getLogger("swarmnet.session")
 
@@ -54,13 +59,17 @@ class SimulationSession:
         self._novelty_cache: Optional[Dict[str, Any]] = None
         self.started_wall: Optional[float] = None
         self._published_seq = 0
-        self.engine = self._new_idle_engine(None)
+        self.preset_id = "random"
+        self.engine = self._new_idle_engine(None, self.preset_id)
 
     # ------------------------------------------------------------------ lifecycle
-    def _new_idle_engine(self, seed: Optional[int]) -> FlowEngine:
+    def _new_idle_engine(self, seed: Optional[int], preset_id: Optional[str] = None) -> FlowEngine:
+        pid = preset_id if preset_id is not None else self.preset_id
+        if pid not in SCENARIO_PRESET_MAP:
+            raise SimulationActionError(f"Unknown scenario preset: {pid}")
         chosen = seed if seed is not None else secrets.randbelow(2**31 - 1)
-        scenario = generate_scenario(chosen)
-        logger.info("Staged scenario %s (seed %s)", scenario.scenario_id, chosen)
+        scenario = generate_scenario(chosen, preset_id=pid)
+        logger.info("Staged scenario %s [%s] (seed %s)", scenario.scenario_id, pid, chosen)
         return FlowEngine(scenario)
 
     @property
@@ -73,11 +82,15 @@ class SimulationSession:
             return self._tick_wall_override
         return self.scenario.tick_seconds / self.scenario.time_scale
 
-    async def play(self, seed: Optional[int] = None) -> Dict[str, Any]:
+    async def play(self, seed: Optional[int] = None, preset_id: Optional[str] = None) -> Dict[str, Any]:
         if self.engine.phase != Phase.IDLE:
             raise SimulationActionError(f"Play is available only from IDLE (now {self.engine.phase.value}). Press Reset first.")
-        if seed is not None and seed != self.scenario.seed:
-            self.engine = self._new_idle_engine(seed)
+        target_preset = preset_id if preset_id is not None else self.preset_id
+        if target_preset not in SCENARIO_PRESET_MAP:
+            raise SimulationActionError(f"Unknown scenario preset: {target_preset}")
+        if target_preset != self.scenario.preset_id or (seed is not None and seed != self.scenario.seed):
+            self.preset_id = target_preset
+            self.engine = self._new_idle_engine(seed, target_preset)
         run_id = new_run_id()
         self.engine.start(run_id)
         self.started_wall = time.time()
@@ -107,18 +120,27 @@ class SimulationSession:
         self._publish_frame(self._drain_new_events())
         return {"satellite_id": satellite_id, "link_id": self.engine.target_link}
 
-    async def reset(self) -> Dict[str, Any]:
+    async def _stage_idle(self, preset_id: str, seed: Optional[int], reason: str) -> Dict[str, Any]:
+        if preset_id not in SCENARIO_PRESET_MAP:
+            raise SimulationActionError(f"Unknown scenario preset: {preset_id}")
         await self._stop_runner()
         if self.engine.run_id and self.engine.phase not in (Phase.IDLE, Phase.RESOLVED):
             self._persist("stopped")
-        self.engine = self._new_idle_engine(None)
+        self.preset_id = preset_id
+        self.engine = self._new_idle_engine(seed, preset_id)
         self.started_wall = None
         self._cf_key = None
         self._cf_engine = None
         self._novelty_key = None
         self._novelty_cache = None
-        self._publish_snapshot("reset")
+        self._publish_snapshot(reason)
         return self.run_ref()
+
+    async def select_scenario(self, preset_id: str, seed: Optional[int] = None) -> Dict[str, Any]:
+        return await self._stage_idle(preset_id, seed, "select")
+
+    async def reset(self, preset_id: Optional[str] = None) -> Dict[str, Any]:
+        return await self._stage_idle(preset_id if preset_id is not None else self.preset_id, None, "reset")
 
     async def shutdown(self) -> None:
         await self._stop_runner()
@@ -167,6 +189,8 @@ class SimulationSession:
             "run_id": self.engine.run_id,
             "seed": self.scenario.seed,
             "scenario_id": self.scenario.scenario_id,
+            "preset_id": self.scenario.preset_id,
+            "scenario_name": self.scenario.name,
             "phase": self.engine.phase.value,
         }
 
@@ -272,6 +296,7 @@ class SimulationSession:
         return {
             **self.dynamic_state(),
             "scenario": self.scenario.model_dump(),
+            "presets": list_scenario_presets(),
             "events": list(self.engine.events),
         }
 

@@ -88,6 +88,12 @@ export const ConstellationView: React.FC = () => {
         Simulation · schematic{slowdown ? ` · slowed ${slowdown}×` : ""}
       </span>
 
+      {scenario?.description ? (
+        <div className="stage-scenario-caption" title={scenario.description}>
+          <strong>{scenario.name ?? state?.scenario_name ?? scenario.preset_id}</strong>: {scenario.description}
+        </div>
+      ) : null}
+
       <div className="stage-toolbar" role="toolbar" aria-label="Camera">
         <button type="button" className="stage-tool" aria-pressed={labels} onClick={() => setLabels((value) => !value)}>
           Labels
@@ -141,7 +147,7 @@ export const ConstellationView: React.FC = () => {
           <CheckCircle size={22} weight="fill" aria-hidden="true" />
           <div className="stage-banner-body">
             <strong>{resolved.message}</strong>
-            <span>Run complete. Press Reset for a new random scenario.</span>
+            <span>Run complete. Press Reset for a fresh seed or choose another scenario above.</span>
           </div>
         </div>
       ) : null}
@@ -149,9 +155,10 @@ export const ConstellationView: React.FC = () => {
       {phase === "IDLE" && state ? (
         <div className="stage-banner stage-banner-idle" role="status">
           <div className="stage-banner-body">
-            <strong>Ready</strong>
+            <strong>Ready · {scenario?.name ?? state.scenario_name ?? "Simulation"}</strong>
             <span>
-              {satellites} satellites, {grounds} ground station{grounds === 1 ? "" : "s"}. Press Play to start.
+              {scenario?.description ? `${scenario.description} ` : ""}
+              ({satellites} satellites, {grounds} ground station{grounds === 1 ? "" : "s"}. Press Play to start.)
             </span>
           </div>
         </div>

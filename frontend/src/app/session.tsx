@@ -8,6 +8,7 @@ export interface SessionApi extends SessionStoreState {
   solve: () => Promise<void>;
   sever: (satelliteId: string) => Promise<void>;
   reset: () => Promise<void>;
+  selectScenario: (presetId: string) => Promise<void>;
   dismissError: () => void;
 }
 
@@ -58,6 +59,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       solve: () => run("solve", () => ApiClient.solve()),
       sever: (satelliteId: string) => run("sever", () => ApiClient.sever(satelliteId)),
       reset: () => run("reset", () => ApiClient.reset()),
+      selectScenario: (presetId: string) => run("select", () => ApiClient.selectScenario(presetId)),
       dismissError: () => dispatch({ type: "error", error: null }),
     }),
     [run, store],

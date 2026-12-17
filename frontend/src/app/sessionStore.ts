@@ -1,12 +1,13 @@
-import type { DynamicState, ScenarioInfo, SimEvent, StreamMessage } from "../types";
+import type { DynamicState, ScenarioInfo, ScenarioPreset, SimEvent, StreamMessage } from "../types";
 
 export type Connection = "connecting" | "live" | "offline";
-export type PendingAction = null | "play" | "solve" | "sever" | "reset";
+export type PendingAction = null | "play" | "solve" | "sever" | "reset" | "select";
 
 export interface SessionStoreState {
   connection: Connection;
   state: DynamicState | null;
   scenario: ScenarioInfo | null;
+  presets: ScenarioPreset[];
   events: SimEvent[];
   /** performance.now() when the latest state arrived; drives globe interpolation. */
   receivedAt: number;
@@ -18,6 +19,7 @@ export const initialSessionState: SessionStoreState = {
   connection: "connecting",
   state: null,
   scenario: null,
+  presets: [],
   events: [],
   receivedAt: 0,
   pending: null,
@@ -46,12 +48,13 @@ export function sessionReducer(current: SessionStoreState, action: SessionAction
       const message = action.message;
       if (message.type === "error") return { ...current, error: message.message };
       if (message.type === "snapshot") {
-        const { scenario, events, ...dynamic } = message.state;
+        const { scenario, presets, events, ...dynamic } = message.state;
         return {
           ...current,
           connection: "live",
           state: dynamic,
           scenario,
+          presets: presets ?? current.presets,
           events: [...events],
           receivedAt: action.at,
         };

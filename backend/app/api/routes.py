@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from app.agents.registry import AgentRegistry
 from app.simulation.flow_engine import SimulationActionError
 from app.simulation.novelty_engine import run_novelty_benchmark
+from app.simulation.scenario_generator import list_scenario_presets
 
 router = APIRouter()
 agent_registry = AgentRegistry()
@@ -35,6 +36,12 @@ def _session(request: Request):
 
 class PlayRequest(BaseModel):
     seed: Optional[int] = Field(default=None, ge=0, le=2**31 - 1, description="Replay a specific seed.")
+    preset_id: Optional[str] = Field(default=None, min_length=1, max_length=64, description="Scenario preset id.")
+
+
+class SelectScenarioRequest(BaseModel):
+    preset_id: str = Field(min_length=1, max_length=64)
+    seed: Optional[int] = Field(default=None, ge=0, le=2**31 - 1)
 
 
 class SeverRequest(BaseModel):
@@ -64,6 +71,11 @@ def health_check():
     return {"status": "ok", "app": "SWARMNET", "version": "0.2.0"}
 
 
+@router.get("/api/scenarios")
+def get_scenarios():
+    return {"presets": list_scenario_presets()}
+
+
 @router.get("/api/session")
 async def get_session(request: Request):
     return _session(request).snapshot()
@@ -79,10 +91,21 @@ async def stream_session(request: Request):
     )
 
 
+@router.post("/api/session/select")
+async def select_scenario(request: Request, req: SelectScenarioRequest):
+    try:
+        return await _session(request).select_scenario(req.preset_id, seed=req.seed)
+    except SimulationActionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/api/session/play")
 async def play(request: Request, req: Optional[PlayRequest] = None):
     try:
-        return await _session(request).play(seed=req.seed if req else None)
+        return await _session(request).play(
+            seed=req.seed if req else None,
+            preset_id=req.preset_id if req else None,
+        )
     except SimulationActionError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 

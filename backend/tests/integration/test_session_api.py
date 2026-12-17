@@ -199,3 +199,33 @@ def test_novelty_endpoints_and_benchmark(client):
     assert bench.status_code == 200 and bench.json()["seeds_evaluated"] == 3
     csv_res = client.get("/api/session/novelty/benchmark?count=3&format=csv")
     assert csv_res.status_code == 200 and "ec_bundles_saved" in csv_res.text
+
+
+def test_list_and_switch_scenario_presets(client):
+    res = client.get("/api/scenarios")
+    assert res.status_code == 200
+    presets = res.json()["presets"]
+    preset_ids = [p["id"] for p in presets]
+    assert {"random", "rain_fade", "orbital_horizon", "rf_jamming", "terrain_blackout", "buffer_pressure"} <= set(preset_ids)
+
+    snap = client.get("/api/session").json()
+    assert len(snap["presets"]) == len(presets)
+    assert snap["preset_id"] == "random"
+
+    for pid in ["rain_fade", "orbital_horizon", "rf_jamming", "terrain_blackout", "buffer_pressure"]:
+        sel = client.post("/api/session/select", json={"preset_id": pid, "seed": 101})
+        assert sel.status_code == 200
+        ref = sel.json()
+        assert ref["preset_id"] == pid
+        assert ref["phase"] == "IDLE"
+
+        client.post("/api/session/play")
+        detected = wait_for_phase(client, "DETECTED")
+        assert detected["preset_id"] == pid
+        client.post("/api/session/solve")
+        resolved = wait_for_phase(client, "RESOLVED")
+        assert resolved["comparison"]["with_dtn"]["delivery_ratio"] == 1.0
+
+    # Unknown preset rejected cleanly
+    bad = client.post("/api/session/select", json={"preset_id": "nonexistent_preset"})
+    assert bad.status_code == 400

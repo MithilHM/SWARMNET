@@ -1,4 +1,4 @@
-import type { AttackMode, NoveltyBenchmark, NoveltyState, RunRef, Snapshot } from "../types";
+import type { AttackMode, NoveltyBenchmark, NoveltyState, RunRef, ScenarioPreset, Snapshot } from "../types";
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -20,9 +20,21 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 
 /** Control actions. Their effects arrive through the event stream, not the responses. */
 export const ApiClient = {
+  scenarios: () => request<{ presets: ScenarioPreset[] }>("/api/scenarios"),
   snapshot: () => request<Snapshot>("/api/session"),
-  play: (seed?: number) =>
-    request<RunRef>("/api/session/play", { method: "POST", body: JSON.stringify(seed != null ? { seed } : {}) }),
+  selectScenario: (presetId: string, seed?: number) =>
+    request<RunRef>("/api/session/select", {
+      method: "POST",
+      body: JSON.stringify(seed != null ? { preset_id: presetId, seed } : { preset_id: presetId }),
+    }),
+  play: (seed?: number, presetId?: string) =>
+    request<RunRef>("/api/session/play", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(seed != null ? { seed } : {}),
+        ...(presetId != null ? { preset_id: presetId } : {}),
+      }),
+    }),
   solve: () => request<Record<string, unknown>>("/api/session/solve", { method: "POST" }),
   sever: (satelliteId: string) =>
     request<Record<string, unknown>>("/api/session/sever", {

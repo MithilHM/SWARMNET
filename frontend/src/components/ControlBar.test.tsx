@@ -47,4 +47,17 @@ describe("ControlBar", () => {
     await userEvent.click(screen.getByRole("button", { name: /sever link/i }));
     expect(sever).toHaveBeenCalledWith("SAT-03");
   });
+
+  it("switches scenarios from the Scenario dropdown", async () => {
+    const selectScenario = vi.fn(async () => undefined);
+    render(
+      <SessionTestProvider value={sessionApi({ state: idleState(), events: [], selectScenario })}>
+        <ControlBar />
+      </SessionTestProvider>,
+    );
+    const dropdown = screen.getByLabelText(/^scenario$/i);
+    expect(dropdown).toHaveValue("random");
+    await userEvent.selectOptions(dropdown, "rain_fade");
+    expect(selectScenario).toHaveBeenCalledWith("rain_fade");
+  });
 });

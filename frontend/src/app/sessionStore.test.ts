@@ -13,6 +13,7 @@ describe("sessionReducer", () => {
     expect(next.connection).toBe("live");
     expect(next.state?.phase).toBe("RESOLVED");
     expect(next.scenario?.scenario_id).toBe("SCN-TEST0001");
+    expect(next.presets.map((p) => p.id)).toEqual(["random", "rain_fade"]);
     expect(next.events).toHaveLength(events.length);
     expect(next.receivedAt).toBe(5);
   });

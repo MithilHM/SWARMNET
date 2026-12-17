@@ -63,6 +63,24 @@
 .phase-step[data-state="current"][data-tone="critical"] { background: var(--state-critical); }
 
 .select-inline { width: auto; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.select-scenario { width: auto; max-width: 14.5rem; font-weight: 500; }
+.scenario-picker { display: inline-flex; align-items: center; }
+.stage-scenario-caption {
+  position: absolute;
+  top: 2.35rem;
+  left: var(--space-3);
+  z-index: 2;
+  max-width: min(26rem, calc(100% - 2rem));
+  padding: 4px 10px;
+  border: 1px solid var(--stage-line);
+  border-radius: var(--radius-2);
+  background: color-mix(in srgb, var(--stage-deep) 82%, transparent);
+  color: var(--stage-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  pointer-events: none;
+}
+.stage-scenario-caption strong { color: var(--stage-ink); font-weight: 600; }
 .btn-group .select-inline + .btn { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
 
 .btn-solve {
